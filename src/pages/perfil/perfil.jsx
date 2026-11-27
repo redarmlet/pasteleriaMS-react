@@ -1,13 +1,13 @@
-import React, { useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { listarMisOrdenes, listarDetallesOrden } from '../../services/api';
 import styles from './perfil.module.css';
 
 export default function Perfil() {
   const {
     sesion,
     cerrarSesion,
-    compras,
     calcularEdad,
     esDuoc,
     esMayorDe50,
@@ -17,12 +17,30 @@ export default function Perfil() {
   } = useAuth();
   const navigate = useNavigate();
 
+  const [misCompras, setMisCompras] = useState([]);
+
   useEffect(() => {
     if (!sesion) {
       navigate('/login');
-    } else if (sesion.tipo === 'admin') {
-      navigate('/admin');
+      return;
     }
+    if (sesion.tipo === 'admin') {
+      navigate('/admin');
+      return;
+    }
+
+    listarMisOrdenes()
+      .then(async (ordenes) => {
+        const lista = ordenes || [];
+        const conDetalles = await Promise.all(
+          lista.map(async (orden) => {
+            const detalles = await listarDetallesOrden(orden.idPedido).catch(() => []);
+            return { ...orden, detalles: detalles || [] };
+          })
+        );
+        setMisCompras(conDetalles);
+      })
+      .catch(() => setMisCompras([]));
   }, [sesion, navigate]);
 
   if (!sesion) return null;
@@ -35,8 +53,6 @@ export default function Perfil() {
   if (esMayorDe50(sesion)) listaBeneficios.push({ texto: '50% de descuento en todos los productos', icono: 'elderly' });
   if (tieneCodigo(sesion)) listaBeneficios.push({ texto: '10% de descuento (código FELICES50)', icono: 'card_giftcard' });
   if (esDuoc(sesion)) listaBeneficios.push({ texto: 'Torta gratis en tu cumpleaños', icono: 'cake' });
-
-  const misCompras = compras.filter(c => c.usuarioId === sesion.id);
 
   const handleLogout = () => {
     cerrarSesion();
@@ -100,9 +116,9 @@ export default function Perfil() {
               <i className={`material-icons ${styles.materialIcons}`}>home</i>
               Dirección de entrega
             </h5>
-            <div className={styles.perfilDato}><span>Comuna</span><strong>{sesion.direccion?.comuna || '-'}</strong></div>
-            <div className={styles.perfilDato}><span>Calle</span><strong>{sesion.direccion?.calle || '-'}</strong></div>
-            <div className={styles.perfilDato}><span>Número</span><strong>{sesion.direccion?.numero || '-'}</strong></div>
+            <div className={styles.perfilDato}><span>Comuna</span><strong>{sesion.comuna || '-'}</strong></div>
+            <div className={styles.perfilDato}><span>Calle</span><strong>{sesion.calle || '-'}</strong></div>
+            <div className={styles.perfilDato}><span>Número</span><strong>{sesion.numero || '-'}</strong></div>
           </div>
 
           <div className={styles.perfilCard}>
@@ -130,17 +146,17 @@ export default function Perfil() {
             {misCompras.length === 0 ? (
               <p className={styles.perfilSinDatos}>Aún no tienes compras registradas.</p>
             ) : (
-              misCompras.map(c => (
-                <div key={c.id} className={styles.perfilCompra}>
+              misCompras.map((c) => (
+                <div key={c.idPedido} className={styles.perfilCompra}>
                   <div className={styles.perfilCompraHeader}>
-                    <span className={styles.perfilCompraId}>Pedido #{c.id}</span>
+                    <span className={styles.perfilCompraId}>Pedido #{c.idPedido}</span>
                     <span className={styles.perfilCompraFecha}>{c.fecha}</span>
                     <span className={styles.perfilCompraTotal}>
                       $ {(c.total || 0).toLocaleString('es-CL')}
                     </span>
                   </div>
                   <div className={styles.perfilCompraItems}>
-                    {c.items?.map(i => `${i.cantidad}x ${i.titulo}`).join(' | ')}
+                    {c.detalles.map((d) => `${d.cantidad}x ${d.producto?.titulo || 'Producto'}`).join(' | ')}
                   </div>
                 </div>
               ))

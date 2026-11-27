@@ -2,35 +2,26 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useCart } from '../../context/CartContext';
+import { crearOrden, crearDetalleOrden } from '../../services/api';
 import { COMUNAS_SANTIAGO } from '../../data/datos';
 import styles from './pago.module.css';
 
 export default function Pago() {
-  const { sesion, usuarios, guardarUsuario, iniciarSesion, guardarCompra, obtenerDescuento } = useAuth();
+  const { sesion, obtenerDescuento } = useAuth();
   const { carrito, limpiarCarrito, precioANumero } = useCart();
   const navigate = useNavigate();
 
   const [paso, setPaso] = useState(1);
+  const [enviando, setEnviando] = useState(false);
 
-  // Invitado
-  const [invitado, setInvitado] = useState({
-    nombre: '',
-    apellido: '',
-    correo: '',
-    nacimiento: '',
-    password: '',
-    confirmar: ''
-  });
-
-  // Dirección
-  const [usarGuardada, setUsarGuardada] = useState(!!sesion);
+  const tieneDireccionGuardada = !!(sesion && sesion.comuna && sesion.calle && sesion.numero);
+  const [usarGuardada, setUsarGuardada] = useState(tieneDireccionGuardada);
   const [dirNueva, setDirNueva] = useState({
     comuna: '',
     calle: '',
     numero: ''
   });
 
-  // Fecha y código
   const [fechaEnvio, setFechaEnvio] = useState(() => {
     const manana = new Date();
     manana.setDate(manana.getDate() + 1);
@@ -39,11 +30,9 @@ export default function Pago() {
   const [codigoInput, setCodigoInput] = useState('');
   const [codigoMensaje, setCodigoMensaje] = useState({ texto: '', tipo: '' });
 
-  // Descuento
   const [descuentoPorcentaje, setDescuentoPorcentaje] = useState(0);
   const [descuentoDesc, setDescuentoDesc] = useState('');
 
-  // Tarjeta
   const [tarjeta, setTarjeta] = useState({
     numero: '',
     nombre: '',
@@ -51,14 +40,18 @@ export default function Pago() {
     cvv: ''
   });
 
-  // Resumen final de compra
   const [compraExitosa, setCompraExitosa] = useState(null);
 
   useEffect(() => {
+    if (!sesion) {
+      sessionStorage.setItem('pms_redirect', '/pago');
+      navigate('/login');
+      return;
+    }
     if (carrito.length === 0 && !compraExitosa) {
       navigate('/productos');
     }
-  }, [carrito, compraExitosa, navigate]);
+  }, [sesion, carrito, compraExitosa, navigate]);
 
   useEffect(() => {
     if (sesion) {
@@ -66,7 +59,9 @@ export default function Pago() {
       setDescuentoPorcentaje(desc.porcentaje);
       setDescuentoDesc(desc.descripcion);
     }
-  }, [sesion, obtenerDescuento]);
+  }, [sesion]);
+
+  if (!sesion) return null;
 
   const subtotal = carrito.reduce((t, i) => t + precioANumero(i.precio) * i.cantidad, 0);
   const montoDescuento = Math.round(subtotal * descuentoPorcentaje / 100);
@@ -87,7 +82,6 @@ export default function Pago() {
     }
   };
 
-  // Formato tarjeta
   const handleNumeroTarjeta = (e) => {
     const v = e.target.value.replace(/\D/g, '').substring(0, 16);
     const formatted = (v.match(/.{1,4}/g) || []).join(' ');
@@ -100,32 +94,17 @@ export default function Pago() {
     setTarjeta({ ...tarjeta, vence: v });
   };
 
-  // Navegación entre pasos
   const irPaso2 = () => {
-    if (!sesion) {
-      const { nombre, apellido, correo, nacimiento, password, confirmar } = invitado;
-      if (!nombre.trim() || !apellido.trim() || !correo.trim() || !nacimiento || !password || !confirmar) {
-        if (window.M && window.M.toast) window.M.toast({ html: 'Completa todos los datos personales' });
-        return;
-      }
-      if (password !== confirmar) {
-        if (window.M && window.M.toast) window.M.toast({ html: 'Las contraseñas no coinciden' });
-        return;
-      }
-    }
-
-    if (!sesion || !usarGuardada) {
+    if (!usarGuardada) {
       if (!dirNueva.comuna || !dirNueva.calle.trim() || !dirNueva.numero.trim()) {
         if (window.M && window.M.toast) window.M.toast({ html: 'Completa la dirección de entrega' });
         return;
       }
     }
-
     if (!fechaEnvio) {
       if (window.M && window.M.toast) window.M.toast({ html: 'Selecciona una fecha de entrega' });
       return;
     }
-
     setPaso(2);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -140,74 +119,50 @@ export default function Pago() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const confirmarCompra = () => {
-    let usuarioId = null;
-    let datosInvitado = null;
-    let direccionFinal = (sesion && usarGuardada) ? sesion.direccion : dirNueva;
+  const direccionMostrada = usarGuardada
+    ? { comuna: sesion.comuna, calle: sesion.calle, numero: sesion.numero }
+    : dirNueva;
 
-    if (sesion) {
-      usuarioId = sesion.id;
-    } else {
-      const c = invitado.correo.trim().toLowerCase();
-      const existente = usuarios.find(u => u.correo.toLowerCase() === c);
-      if (!existente) {
-        const nuevaCuenta = {
-          id: 'USR' + Date.now(),
-          tipo: 'cliente',
-          nombre: invitado.nombre.trim(),
-          apellido: invitado.apellido.trim(),
-          correo: c,
-          password: invitado.password,
-          fechaNacimiento: invitado.nacimiento,
-          direccion: direccionFinal,
-          codigoReferencia: codigoInput.trim().toUpperCase(),
-          fechaRegistro: new Date().toISOString().split('T')[0]
-        };
-        guardarUsuario(nuevaCuenta);
-        iniciarSesion(nuevaCuenta);
-        usuarioId = nuevaCuenta.id;
-      } else {
-        usuarioId = existente.id;
+  const confirmarCompra = async () => {
+    if (enviando) return;
+    setEnviando(true);
+    try {
+      const ordenCreada = await crearOrden({
+        usuario: { idUsuario: sesion.idUsuario },
+        fechaEnvio,
+        comuna: direccionMostrada.comuna,
+        calle: direccionMostrada.calle.trim(),
+        numero: direccionMostrada.numero.trim(),
+        codigoDescuento: codigoInput.trim().toUpperCase(),
+        subtotal,
+        tarjeta: '**** **** **** ' + tarjeta.numero.replace(/\s/g, '').slice(-4)
+      });
+
+      for (const item of carrito) {
+        await crearDetalleOrden({
+          pedido: { idPedido: ordenCreada.idPedido },
+          producto: { idProducto: item.idProducto },
+          cantidad: item.cantidad,
+          mensajePersonalizado: item.mensaje || ''
+        });
       }
-      datosInvitado = {
-        nombre: invitado.nombre.trim(),
-        apellido: invitado.apellido.trim(),
-        correo: c
-      };
+
+      setCompraExitosa(ordenCreada);
+      limpiarCarrito();
+      setPaso(4);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch {
+      if (window.M && window.M.toast) {
+        window.M.toast({ html: 'No se pudo procesar tu pedido. Intenta nuevamente.' });
+      }
+    } finally {
+      setEnviando(false);
     }
-
-    const nuevaCompra = {
-      id: 'PED' + Date.now(),
-      usuarioId,
-      datosInvitado,
-      fecha: new Date().toLocaleDateString('es-CL'),
-      items: carrito.map(i => ({
-        id: i.id,
-        titulo: i.titulo,
-        cantidad: i.cantidad,
-        precio: precioANumero(i.precio)
-      })),
-      subtotal,
-      descuento: descuentoPorcentaje,
-      total,
-      direccion: direccionFinal,
-      fechaEnvio,
-      tarjeta: '**** **** **** ' + tarjeta.numero.replace(/\s/g, '').slice(-4)
-    };
-
-    guardarCompra(nuevaCompra);
-    setCompraExitosa(nuevaCompra);
-    limpiarCarrito();
-    setPaso(4);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
-
-  const direccionMostrada = (sesion && usarGuardada) ? sesion.direccion : dirNueva;
 
   return (
     <main>
       <div className={styles.pagoContenedor}>
-        {/* Indicador de pasos */}
         <div className={styles.pagoPasos}>
           <div className={`${styles.pagoPaso} ${paso === 1 ? styles.activo : paso > 1 ? styles.completado : ''}`}>
             <div className={styles.pagoPasoNum}>1</div>
@@ -227,73 +182,12 @@ export default function Pago() {
 
         <div className={styles.pagoLayout}>
           <div className={styles.pagoFormulario}>
-            {/* PASO 1: ENTREGA */}
             {paso === 1 && (
               <div>
                 <h4 className={styles.pagoStepTitulo}>Datos de entrega</h4>
 
-                {!sesion && (
-                  <div>
-                    <p className={styles.pagoSubseccion}>Datos personales</p>
-                    <div className="row">
-                      <div className="input-field col s12 m6">
-                        <input
-                          type="text"
-                          value={invitado.nombre}
-                          onChange={(e) => setInvitado({ ...invitado, nombre: e.target.value })}
-                        />
-                        <label className={invitado.nombre ? 'active' : ''}>Nombre</label>
-                      </div>
-                      <div className="input-field col s12 m6">
-                        <input
-                          type="text"
-                          value={invitado.apellido}
-                          onChange={(e) => setInvitado({ ...invitado, apellido: e.target.value })}
-                        />
-                        <label className={invitado.apellido ? 'active' : ''}>Apellido</label>
-                      </div>
-                    </div>
-                    <div className="row">
-                      <div className="input-field col s12 m6">
-                        <input
-                          type="email"
-                          value={invitado.correo}
-                          onChange={(e) => setInvitado({ ...invitado, correo: e.target.value })}
-                        />
-                        <label className={invitado.correo ? 'active' : ''}>Correo electrónico</label>
-                      </div>
-                      <div className="input-field col s12 m6">
-                        <input
-                          type="date"
-                          value={invitado.nacimiento}
-                          onChange={(e) => setInvitado({ ...invitado, nacimiento: e.target.value })}
-                        />
-                        <label className="active">Fecha de nacimiento</label>
-                      </div>
-                    </div>
-                    <div className="row">
-                      <div className="input-field col s12 m6">
-                        <input
-                          type="password"
-                          value={invitado.password}
-                          onChange={(e) => setInvitado({ ...invitado, password: e.target.value })}
-                        />
-                        <label className={invitado.password ? 'active' : ''}>Contraseña (se creará tu cuenta)</label>
-                      </div>
-                      <div className="input-field col s12 m6">
-                        <input
-                          type="password"
-                          value={invitado.confirmar}
-                          onChange={(e) => setInvitado({ ...invitado, confirmar: e.target.value })}
-                        />
-                        <label className={invitado.confirmar ? 'active' : ''}>Confirmar contraseña</label>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
                 <p className={styles.pagoSubseccion}>Dirección de entrega</p>
-                {sesion && (
+                {tieneDireccionGuardada && (
                   <div className={styles.pagoDirOpciones}>
                     <label className={styles.pagoRadioLabel}>
                       <input
@@ -303,7 +197,7 @@ export default function Pago() {
                         onChange={() => setUsarGuardada(true)}
                       />
                       <span>
-                        Usar mi dirección guardada: <strong>{sesion.direccion?.calle} {sesion.direccion?.numero}, {sesion.direccion?.comuna}</strong>
+                        Usar mi dirección guardada: <strong>{sesion.calle} {sesion.numero}, {sesion.comuna}</strong>
                       </span>
                     </label>
                     <label className={styles.pagoRadioLabel}>
@@ -318,7 +212,7 @@ export default function Pago() {
                   </div>
                 )}
 
-                {(!sesion || !usarGuardada) && (
+                {!usarGuardada && (
                   <div>
                     <div className="row">
                       <div className="input-field col s12">
@@ -328,7 +222,7 @@ export default function Pago() {
                           onChange={(e) => setDirNueva({ ...dirNueva, comuna: e.target.value })}
                         >
                           <option value="" disabled>Selecciona una comuna</option>
-                          {COMUNAS_SANTIAGO.map(c => (
+                          {COMUNAS_SANTIAGO.map((c) => (
                             <option key={c} value={c}>{c}</option>
                           ))}
                         </select>
@@ -367,7 +261,7 @@ export default function Pago() {
                   </div>
                 </div>
 
-                {(!sesion || descuentoPorcentaje === 0) && (
+                {descuentoPorcentaje === 0 && (
                   <div>
                     <p className={styles.pagoSubseccion}>Código de descuento</p>
                     <div className={styles.pagoCodigoFila}>
@@ -403,12 +297,10 @@ export default function Pago() {
               </div>
             )}
 
-            {/* PASO 2: PAGO */}
             {paso === 2 && (
               <div>
                 <h4 className={styles.pagoStepTitulo}>Datos de pago</h4>
 
-                {/* Tarjeta Visual */}
                 <div className={styles.pagoTarjetaVisual}>
                   <div className={styles.pagoTarjetaChip}></div>
                   <div className={styles.pagoTarjetaNumero}>
@@ -489,7 +381,6 @@ export default function Pago() {
               </div>
             )}
 
-            {/* PASO 3: CONFIRMAR */}
             {paso === 3 && (
               <div>
                 <h4 className={styles.pagoStepTitulo}>Confirmar pedido</h4>
@@ -497,7 +388,7 @@ export default function Pago() {
                   <p className={styles.pagoSubseccion}>Entrega</p>
                   <div className={styles.confBloque}>
                     <i className="material-icons tiny">home</i>
-                    {direccionMostrada?.calle} {direccionMostrada?.numero}, {direccionMostrada?.comuna}
+                    {direccionMostrada.calle} {direccionMostrada.numero}, {direccionMostrada.comuna}
                   </div>
                   <div className={styles.confBloque}>
                     <i className="material-icons tiny">event</i>
@@ -511,8 +402,8 @@ export default function Pago() {
                   </div>
 
                   <p className={styles.pagoSubseccion}>Productos</p>
-                  {carrito.map(i => (
-                    <div key={i.id + (i.mensaje || '')} className={styles.confProducto}>
+                  {carrito.map((i) => (
+                    <div key={i.idProducto + (i.mensaje || '')} className={styles.confProducto}>
                       <span>{i.cantidad}x {i.titulo}</span>
                       <span>$ {(precioANumero(i.precio) * i.cantidad).toLocaleString('es-CL')}</span>
                     </div>
@@ -535,26 +426,25 @@ export default function Pago() {
                   <button className={styles.pagoBtnVolver} onClick={() => setPaso(2)}>
                     <i className="material-icons left">arrow_back</i>Volver
                   </button>
-                  <button className={`btn ${styles.pagoBtnConfirmar}`} onClick={confirmarCompra}>
-                    <i className="material-icons left">check_circle</i>Confirmar compra
+                  <button
+                    className={`btn ${styles.pagoBtnConfirmar}`}
+                    onClick={confirmarCompra}
+                    disabled={enviando}
+                  >
+                    <i className="material-icons left">check_circle</i>
+                    {enviando ? 'Procesando...' : 'Confirmar compra'}
                   </button>
                 </div>
               </div>
             )}
 
-            {/* PASO 4: ÉXITO */}
             {paso === 4 && compraExitosa && (
               <div className={styles.pagoExito}>
                 <i className={`material-icons ${styles.pagoExitoIcono}`}>check_circle</i>
                 <h4>¡Pedido confirmado!</h4>
                 <p>
-                  ¡Gracias por tu compra! Tu pedido #{compraExitosa.id} llegará el {compraExitosa.fechaEnvio}.
+                  ¡Gracias por tu compra! Tu pedido #{compraExitosa.idPedido} llegará el {compraExitosa.fechaEnvio}.
                 </p>
-                {compraExitosa.datosInvitado && (
-                  <p>
-                    Hemos creado tu cuenta con el correo {compraExitosa.datosInvitado.correo}.
-                  </p>
-                )}
                 <Link to="/productos" className={styles.btnSeguirComprando}>
                   Seguir comprando
                 </Link>
@@ -562,13 +452,12 @@ export default function Pago() {
             )}
           </div>
 
-          {/* Resumen lateral */}
           {paso !== 4 && (
             <aside className={styles.pagoResumen}>
               <h5 className={styles.pagoResumenTitulo}>Tu pedido</h5>
               <div>
-                {carrito.map(i => (
-                  <div key={i.id + (i.mensaje || '')} className={styles.pagoResumenItem}>
+                {carrito.map((i) => (
+                  <div key={i.idProducto + (i.mensaje || '')} className={styles.pagoResumenItem}>
                     <span>{i.cantidad}x {i.titulo}</span>
                     <span>$ {(precioANumero(i.precio) * i.cantidad).toLocaleString('es-CL')}</span>
                   </div>
