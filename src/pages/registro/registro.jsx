@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { registrarCuenta } from '../../services/api';
 import { COMUNAS_SANTIAGO } from '../../data/datos';
 import styles from './registro.module.css';
 
 export default function Registro() {
-  const { sesion, usuarios, guardarUsuario, esMayorDe50, esDuoc } = useAuth();
+  const { sesion, esMayorDe50, esDuoc } = useAuth();
   const navigate = useNavigate();
 
   const [form, setForm] = useState({
@@ -33,7 +34,7 @@ export default function Registro() {
     setForm({ ...form, [e.target.name]: e.target.value });
   };
 
-  const procesarRegistro = (e) => {
+  const procesarRegistro = async (e) => {
     e.preventDefault();
     const {
       nombre, apellido, nacimiento, correo, password,
@@ -63,38 +64,39 @@ export default function Registro() {
       return;
     }
 
-    if (usuarios.some(u => u.correo.toLowerCase() === c)) {
-      setMensaje({ texto: 'Ya existe una cuenta con ese correo electrónico.', tipo: 'error' });
-      return;
-    }
-
     const nuevoUsuario = {
-      id: 'USR' + Date.now(),
-      tipo: 'cliente',
       nombre: nombre.trim(),
       apellido: apellido.trim(),
       correo: c,
-      password: password,
+      password,
       fechaNacimiento: nacimiento,
-      direccion: { comuna, calle: calle.trim(), numero: numero.trim() },
-      codigoReferencia: cod,
-      fechaRegistro: new Date().toISOString().split('T')[0]
+      comuna,
+      calle: calle.trim(),
+      numero: numero.trim(),
+      codigoReferencia: cod
     };
 
-    guardarUsuario(nuevoUsuario);
+    try {
+      await registrarCuenta(nuevoUsuario);
 
-    const beneficios = [];
-    if (esMayorDe50(nuevoUsuario)) beneficios.push('50% de descuento por ser mayor de 50 años');
-    if (cod === 'FELICES50') beneficios.push('10% de descuento de por vida');
-    if (esDuoc(nuevoUsuario)) beneficios.push('torta gratis en tu cumpleaños');
+      const beneficios = [];
+      if (esMayorDe50(nuevoUsuario)) beneficios.push('50% de descuento por ser mayor de 50 años');
+      if (cod === 'FELICES50') beneficios.push('10% de descuento de por vida');
+      if (esDuoc(nuevoUsuario)) beneficios.push('torta gratis en tu cumpleaños');
 
-    let msj = '¡Cuenta creada con éxito!';
-    if (beneficios.length) msj += ' Beneficios activados: ' + beneficios.join(', ') + '.';
+      let msj = '¡Cuenta creada con éxito!';
+      if (beneficios.length) msj += ' Beneficios activados: ' + beneficios.join(', ') + '.';
 
-    setMensaje({ texto: msj, tipo: 'exito' });
-    setTimeout(() => {
-      navigate('/login');
-    }, 2500);
+      setMensaje({ texto: msj, tipo: 'exito' });
+      setTimeout(() => {
+        navigate('/login');
+      }, 2000);
+    } catch (err) {
+      setMensaje({
+        texto: err.status === 409 ? 'Ya existe una cuenta con ese correo electrónico.' : 'No se pudo crear la cuenta.',
+        tipo: 'error'
+      });
+    }
   };
 
   return (

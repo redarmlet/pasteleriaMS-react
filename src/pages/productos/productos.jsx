@@ -1,39 +1,50 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../../context/AuthContext';
 import { useCart } from '../../context/CartContext';
-import { NOMBRES_CATEGORIA } from '../../data/datos';
+import { listarProductos, listarCategorias } from '../../services/api';
 import styles from './productos.module.css';
 
 export default function Productos() {
-  const { productosLista } = useAuth();
   const { guardar } = useCart();
   const navigate = useNavigate();
 
+  const [productos, setProductos] = useState([]);
+  const [categorias, setCategorias] = useState([]);
+  const [cargando, setCargando] = useState(true);
   const [categoriasActivas, setCategoriasActivas] = useState(new Set());
   const [verTodo, setVerTodo] = useState(true);
 
-  // Modal para mensaje
   const [modalAbierto, setModalAbierto] = useState(false);
   const [productoSeleccionado, setProductoSeleccionado] = useState(null);
   const [mensajeTexto, setMensajeTexto] = useState('');
 
-  const categorias = [...new Set(productosLista.map(p => p.categoria))];
+  useEffect(() => {
+    Promise.all([listarProductos(), listarCategorias()])
+      .then(([listaProds, listaCats]) => {
+        setProductos(listaProds || []);
+        setCategorias(listaCats || []);
+      })
+      .catch(() => {
+        setProductos([]);
+        setCategorias([]);
+      })
+      .finally(() => setCargando(false));
+  }, []);
 
   const handleToggleVerTodo = () => {
     setVerTodo(true);
     setCategoriasActivas(new Set());
   };
 
-  const handleToggleCategoria = (cat) => {
+  const handleToggleCategoria = (idCategoria) => {
     setVerTodo(false);
-    setCategoriasActivas(prev => {
+    setCategoriasActivas((prev) => {
       const nuevo = new Set(prev);
-      if (nuevo.has(cat)) {
-        nuevo.delete(cat);
+      if (nuevo.has(idCategoria)) {
+        nuevo.delete(idCategoria);
         if (nuevo.size === 0) setVerTodo(true);
       } else {
-        nuevo.add(cat);
+        nuevo.add(idCategoria);
       }
       return nuevo;
     });
@@ -64,8 +75,8 @@ export default function Productos() {
   };
 
   const productosFiltrados = verTodo
-    ? productosLista
-    : productosLista.filter(p => categoriasActivas.has(p.categoria));
+    ? productos
+    : productos.filter((p) => p.categoria && categoriasActivas.has(p.categoria.idCategoria));
 
   return (
     <main className="container">
@@ -84,31 +95,33 @@ export default function Productos() {
                 <span>Ver Todo</span>
               </label>
 
-              {categorias.map(cat => (
-                <label key={cat} className={styles.filtroCategoria}>
+              {categorias.map((cat) => (
+                <label key={cat.idCategoria} className={styles.filtroCategoria}>
                   <input
                     type="checkbox"
-                    checked={categoriasActivas.has(cat)}
-                    onChange={() => handleToggleCategoria(cat)}
+                    checked={categoriasActivas.has(cat.idCategoria)}
+                    onChange={() => handleToggleCategoria(cat.idCategoria)}
                   />
-                  <span>{NOMBRES_CATEGORIA[cat] || cat}</span>
+                  <span>{cat.nombreCategoria}</span>
                 </label>
               ))}
             </div>
           </aside>
 
           <section className={styles.productosSeccion}>
-            {productosFiltrados.length === 0 ? (
+            {cargando ? (
+              <p className={styles.sinResultados}>Cargando productos...</p>
+            ) : productosFiltrados.length === 0 ? (
               <p className={styles.sinResultados}>
                 No hay productos para las categorías seleccionadas.
               </p>
             ) : (
               <div className={styles.contenedorCards}>
-                {productosFiltrados.map(p => (
+                {productosFiltrados.map((p) => (
                   <div
-                    key={p.id}
+                    key={p.idProducto}
                     className={styles.carta}
-                    onClick={() => navigate(`/producto/${p.id}`)}
+                    onClick={() => navigate(`/producto/${p.idProducto}`)}
                   >
                     <div className={styles.contenedorImagen}>
                       <img
@@ -124,7 +137,9 @@ export default function Productos() {
                       </button>
                     </div>
                     <h3 className={styles.h3Producto}>{p.titulo.toUpperCase()}</h3>
-                    <p className={styles.precioProducto}>$ {p.precio}</p>
+                    <p className={styles.precioProducto}>
+                      $ {Number(p.precio).toLocaleString('es-CL')}
+                    </p>
                   </div>
                 ))}
               </div>
@@ -133,7 +148,6 @@ export default function Productos() {
         </div>
       </div>
 
-      {/* Modal Mensaje */}
       {modalAbierto && (
         <div className={styles.modalOverlay} onClick={() => setModalAbierto(false)}>
           <div className={styles.modalContentBox} onClick={(e) => e.stopPropagation()}>

@@ -6,7 +6,7 @@ export default function Inicio() {
   return (
     <div>
       <div className={styles.bannerInicio}>
-        <img src="img/anuncio.webp" alt="Anuncio Pastelería Mil Sabores" />
+        <img src="/img/anuncio.webp" alt="Anuncio Pastelería Mil Sabores" />
       </div>
       <main className="container">
         <div className={styles.menu}>

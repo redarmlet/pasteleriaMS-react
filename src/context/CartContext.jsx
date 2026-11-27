@@ -1,12 +1,18 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 
 const CartContext = createContext();
-const LLAVE_CARRITO = "carrito";
+const LLAVE_CARRITO = 'pms_carrito';
 
 export const CartProvider = ({ children }) => {
   const [carrito, setCarrito] = useState(() => {
     const guardado = localStorage.getItem(LLAVE_CARRITO);
-    return guardado ? JSON.parse(guardado) : [];
+    if (!guardado) return [];
+    try {
+      const lista = JSON.parse(guardado);
+      return Array.isArray(lista) ? lista.filter((item) => item.idProducto) : [];
+    } catch {
+      return [];
+    }
   });
 
   const [carritoAbierto, setCarritoAbierto] = useState(false);
@@ -15,35 +21,42 @@ export const CartProvider = ({ children }) => {
     localStorage.setItem(LLAVE_CARRITO, JSON.stringify(carrito));
   }, [carrito]);
 
-  const precioANumero = (precio) => {
-    return parseInt(String(precio).replace(/[^0-9]/g, ""), 10) || 0;
-  };
+  const precioANumero = (precio) => Number(precio) || 0;
 
-  const guardar = (producto, cantidad = 1, mensaje = "") => {
-    setCarrito(prev => {
-      const existente = prev.find(item => item.id === producto.id && (item.mensaje || "") === mensaje);
+  const guardar = (producto, cantidad = 1, mensaje = '') => {
+    setCarrito((prev) => {
+      const existente = prev.find(
+        (item) => item.idProducto === producto.idProducto && (item.mensaje || '') === mensaje
+      );
       if (existente) {
-        return prev.map(item =>
-          item.id === producto.id && (item.mensaje || "") === mensaje
+        return prev.map((item) =>
+          item.idProducto === producto.idProducto && (item.mensaje || '') === mensaje
             ? { ...item, cantidad: item.cantidad + cantidad }
             : item
         );
-      } else {
-        return [...prev, { ...producto, cantidad, mensaje }];
       }
+      return [...prev, { ...producto, cantidad, mensaje }];
     });
   };
 
-  const eliminarDelCarrito = (id) => {
-    setCarrito(prev => prev.filter(item => item.id !== id));
+  const eliminarDelCarrito = (idProducto, mensaje = '') => {
+    setCarrito((prev) =>
+      prev.filter(
+        (item) => !(item.idProducto === idProducto && (item.mensaje || '') === mensaje)
+      )
+    );
   };
 
-  const cambiarCantidad = (id, delta) => {
-    setCarrito(prev => {
-      return prev
-        .map(item => item.id === id ? { ...item, cantidad: item.cantidad + delta } : item)
-        .filter(item => item.cantidad > 0);
-    });
+  const cambiarCantidad = (idProducto, delta, mensaje = '') => {
+    setCarrito((prev) =>
+      prev
+        .map((item) =>
+          item.idProducto === idProducto && (item.mensaje || '') === mensaje
+            ? { ...item, cantidad: item.cantidad + delta }
+            : item
+        )
+        .filter((item) => item.cantidad > 0)
+    );
   };
 
   const limpiarCarrito = () => {
@@ -72,7 +85,7 @@ export const CartProvider = ({ children }) => {
         limpiarCarrito,
         calcularTotal,
         totalItems,
-        precioANumero
+        precioANumero,
       }}
     >
       {children}

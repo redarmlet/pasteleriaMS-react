@@ -1,19 +1,35 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { useAuth } from '../../context/AuthContext';
 import { useCart } from '../../context/CartContext';
-import { NOMBRES_CATEGORIA } from '../../data/datos';
+import { buscarProducto } from '../../services/api';
 import styles from './producto.module.css';
 
 export default function DetalleProducto() {
   const { id } = useParams();
-  const { productosLista } = useAuth();
   const { guardar } = useCart();
 
+  const [producto, setProducto] = useState(null);
+  const [cargando, setCargando] = useState(true);
   const [cantidad, setCantidad] = useState(1);
   const [mensaje, setMensaje] = useState('');
 
-  const producto = productosLista.find(p => p.id === id);
+  useEffect(() => {
+    setCargando(true);
+    buscarProducto(id)
+      .then((data) => setProducto(data))
+      .catch(() => setProducto(null))
+      .finally(() => setCargando(false));
+  }, [id]);
+
+  if (cargando) {
+    return (
+      <main className="container">
+        <div className={styles.detalleNoEncontrado}>
+          <p>Cargando producto...</p>
+        </div>
+      </main>
+    );
+  }
 
   if (!producto) {
     return (
@@ -55,10 +71,12 @@ export default function DetalleProducto() {
 
             <div className={styles.detalleInfo}>
               <span className={styles.detalleCategoria}>
-                {NOMBRES_CATEGORIA[producto.categoria] || producto.categoria}
+                {producto.categoria?.nombreCategoria || ''}
               </span>
               <h1 className={styles.detalleTitulo}>{producto.titulo}</h1>
-              <p className={styles.detallePrecio}>$ {producto.precio}</p>
+              <p className={styles.detallePrecio}>
+                $ {Number(producto.precio).toLocaleString('es-CL')}
+              </p>
               <p className={styles.detalleDescripcion}>{producto.descripcion}</p>
 
               {producto.permiteMensaje && (
@@ -80,7 +98,7 @@ export default function DetalleProducto() {
                 <div className={styles.detalleCantidadControl}>
                   <button
                     className={styles.btnCantidad}
-                    onClick={() => setCantidad(c => Math.max(1, c - 1))}
+                    onClick={() => setCantidad((c) => Math.max(1, c - 1))}
                     aria-label="Restar cantidad"
                   >
                     -
@@ -88,7 +106,7 @@ export default function DetalleProducto() {
                   <span>{cantidad}</span>
                   <button
                     className={styles.btnCantidad}
-                    onClick={() => setCantidad(c => c + 1)}
+                    onClick={() => setCantidad((c) => c + 1)}
                     aria-label="Sumar cantidad"
                   >
                     +

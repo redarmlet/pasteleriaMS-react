@@ -10,7 +10,8 @@ export default function Carrito() {
     cerrarCarrito,
     eliminarDelCarrito,
     cambiarCantidad,
-    calcularTotal
+    calcularTotal,
+    precioANumero
   } = useCart();
   const navigate = useNavigate();
 
@@ -48,8 +49,8 @@ export default function Carrito() {
               Tu carro está vacío. ¡Agrega alguna delicia!
             </p>
           ) : (
-            carrito.map(item => (
-              <div key={item.id + (item.mensaje || '')} className={styles.carritoItem}>
+            carrito.map((item) => (
+              <div key={item.idProducto + (item.mensaje || '')} className={styles.carritoItem}>
                 <img
                   src={item.imagen}
                   alt={item.titulo}
@@ -57,16 +58,18 @@ export default function Carrito() {
                 />
                 <div className={styles.carritoItemInfo}>
                   <p className={styles.carritoItemTitulo}>{item.titulo}</p>
-                  <p className={styles.carritoItemPrecio}>$ {item.precio}</p>
+                  <p className={styles.carritoItemPrecio}>
+                    $ {precioANumero(item.precio).toLocaleString('es-CL')}
+                  </p>
                   {item.permiteMensaje && (
                     <p className={styles.carritoItemMensaje}>
-                      Mensaje: {item.mensaje ? item.mensaje : "Ninguno"}
+                      Mensaje: {item.mensaje ? item.mensaje : 'Ninguno'}
                     </p>
                   )}
                   <div className={styles.carritoItemCantidad}>
                     <button
                       className={styles.btnCantidad}
-                      onClick={() => cambiarCantidad(item.id, -1)}
+                      onClick={() => cambiarCantidad(item.idProducto, -1, item.mensaje || '')}
                       aria-label="Restar cantidad"
                     >
                       -
@@ -74,7 +77,7 @@ export default function Carrito() {
                     <span>{item.cantidad}</span>
                     <button
                       className={styles.btnCantidad}
-                      onClick={() => cambiarCantidad(item.id, 1)}
+                      onClick={() => cambiarCantidad(item.idProducto, 1, item.mensaje || '')}
                       aria-label="Sumar cantidad"
                     >
                       +
@@ -83,7 +86,7 @@ export default function Carrito() {
                 </div>
                 <button
                   className={`material-icons ${styles.carritoItemEliminar}`}
-                  onClick={() => eliminarDelCarrito(item.id)}
+                  onClick={() => eliminarDelCarrito(item.idProducto, item.mensaje || '')}
                   aria-label="Eliminar producto"
                 >
                   close

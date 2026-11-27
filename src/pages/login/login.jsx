@@ -4,7 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import styles from './login.module.css';
 
 export default function Login() {
-  const { sesion, usuarios, iniciarSesion } = useAuth();
+  const { sesion, iniciarSesion } = useAuth();
   const navigate = useNavigate();
 
   const [correo, setCorreo] = useState('');
@@ -17,7 +17,7 @@ export default function Login() {
     }
   }, [sesion, navigate]);
 
-  const procesarLogin = (e) => {
+  const procesarLogin = async (e) => {
     if (e) e.preventDefault();
     const c = correo.trim().toLowerCase();
     if (!c || !password) {
@@ -25,19 +25,17 @@ export default function Login() {
       return;
     }
 
-    const usuario = usuarios.find(u => u.correo.toLowerCase() === c && u.password === password);
-    if (!usuario) {
+    try {
+      const usuario = await iniciarSesion(c, password);
+      const redirect = sessionStorage.getItem('pms_redirect');
+      if (redirect) {
+        sessionStorage.removeItem('pms_redirect');
+        navigate(redirect);
+      } else {
+        navigate(usuario.tipo === 'admin' ? '/admin' : '/perfil');
+      }
+    } catch {
       setMensaje({ texto: 'Correo o contraseña incorrectos.', tipo: 'error' });
-      return;
-    }
-
-    iniciarSesion(usuario);
-    const redirect = sessionStorage.getItem('pms_redirect');
-    if (redirect) {
-      sessionStorage.removeItem('pms_redirect');
-      navigate(redirect);
-    } else {
-      navigate(usuario.tipo === 'admin' ? '/admin' : '/perfil');
     }
   };
 

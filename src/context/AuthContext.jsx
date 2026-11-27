@@ -1,112 +1,63 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { CUENTAS_INICIALES, productos as PRODUCTOS_INICIALES } from '../data/datos';
+import { iniciarLogin, traerPerfil } from '../services/api';
 
 const AuthContext = createContext();
 
-const LLAVE_USUARIOS = "pms_usuarios";
-const LLAVE_SESION = "pms_sesion";
-const LLAVE_COMPRAS = "pms_compras";
-const LLAVE_PRODUCTOS = "pms_productos";
+const LLAVE_TOKEN = 'pms_token';
+const LLAVE_SESION = 'pms_sesion';
 
 export const AuthProvider = ({ children }) => {
-  const [usuarios, setUsuarios] = useState(() => {
-    const guardados = JSON.parse(localStorage.getItem(LLAVE_USUARIOS) || "[]");
-    CUENTAS_INICIALES.forEach(cuenta => {
-      if (!guardados.some(u => u.id === cuenta.id)) {
-        guardados.unshift(cuenta);
-      }
-    });
-    localStorage.setItem(LLAVE_USUARIOS, JSON.stringify(guardados));
-    return guardados;
-  });
-
   const [sesion, setSesion] = useState(() => {
+    const token = localStorage.getItem(LLAVE_TOKEN);
     const datos = localStorage.getItem(LLAVE_SESION);
-    return datos ? JSON.parse(datos) : null;
-  });
-
-  const [compras, setCompras] = useState(() => {
-    return JSON.parse(localStorage.getItem(LLAVE_COMPRAS) || "[]");
-  });
-
-  const [productosLista, setProductosLista] = useState(() => {
-    const guardados = JSON.parse(localStorage.getItem(LLAVE_PRODUCTOS) || "[]");
-    if (guardados.length === 0) {
-      localStorage.setItem(LLAVE_PRODUCTOS, JSON.stringify(PRODUCTOS_INICIALES));
-      return PRODUCTOS_INICIALES;
+    if (!token || !datos) return null;
+    try {
+      return JSON.parse(datos);
+    } catch {
+      return null;
     }
-    return guardados;
   });
 
-  const guardarUsuario = (usuario) => {
-    setUsuarios(prev => {
-      const nueva = [...prev, usuario];
-      localStorage.setItem(LLAVE_USUARIOS, JSON.stringify(nueva));
-      return nueva;
-    });
-  };
+  useEffect(() => {
+    const token = localStorage.getItem(LLAVE_TOKEN);
+    if (!token) return;
 
-  const actualizarUsuario = (usuarioActualizado) => {
-    setUsuarios(prev => {
-      const nueva = prev.map(u => u.id === usuarioActualizado.id ? usuarioActualizado : u);
-      localStorage.setItem(LLAVE_USUARIOS, JSON.stringify(nueva));
-      return nueva;
-    });
-    if (sesion && sesion.id === usuarioActualizado.id) {
-      setSesion(usuarioActualizado);
-      localStorage.setItem(LLAVE_SESION, JSON.stringify(usuarioActualizado));
-    }
-  };
+    traerPerfil()
+      .then((usuario) => {
+        if (usuario) {
+          setSesion(usuario);
+          localStorage.setItem(LLAVE_SESION, JSON.stringify(usuario));
+        }
+      })
+      .catch(() => {
+        localStorage.removeItem(LLAVE_TOKEN);
+        localStorage.removeItem(LLAVE_SESION);
+        setSesion(null);
+      });
+  }, []);
 
-  const iniciarSesion = (usuario) => {
+  const iniciarSesion = async (correo, password) => {
+    const respuesta = await iniciarLogin(correo, password);
+    localStorage.setItem(LLAVE_TOKEN, respuesta.token);
+    const usuario = await traerPerfil();
     setSesion(usuario);
     localStorage.setItem(LLAVE_SESION, JSON.stringify(usuario));
+    return usuario;
   };
 
   const cerrarSesion = () => {
     setSesion(null);
+    localStorage.removeItem(LLAVE_TOKEN);
     localStorage.removeItem(LLAVE_SESION);
-  };
-
-  const guardarCompra = (compra) => {
-    setCompras(prev => {
-      const nueva = [...prev, compra];
-      localStorage.setItem(LLAVE_COMPRAS, JSON.stringify(nueva));
-      return nueva;
-    });
-  };
-
-  const actualizarCompra = (compraActualizada) => {
-    setCompras(prev => {
-      const nueva = prev.map(c => c.id === compraActualizada.id ? compraActualizada : c);
-      localStorage.setItem(LLAVE_COMPRAS, JSON.stringify(nueva));
-      return nueva;
-    });
-  };
-
-  const guardarProducto = (producto) => {
-    setProductosLista(prev => {
-      const nueva = [...prev, producto];
-      localStorage.setItem(LLAVE_PRODUCTOS, JSON.stringify(nueva));
-      return nueva;
-    });
-  };
-
-  const actualizarProducto = (productoActualizado) => {
-    setProductosLista(prev => {
-      const nueva = prev.map(p => p.id === productoActualizado.id ? productoActualizado : p);
-      localStorage.setItem(LLAVE_PRODUCTOS, JSON.stringify(nueva));
-      return nueva;
-    });
   };
 
   const calcularEdad = (fechaNacimiento) => {
     if (!fechaNacimiento) return 0;
+    const [anio, mes, dia] = String(fechaNacimiento).split('-').map(Number);
     const hoy = new Date();
-    const nac = new Date(fechaNacimiento);
-    let edad = hoy.getFullYear() - nac.getFullYear();
-    const m = hoy.getMonth() - nac.getMonth();
-    if (m < 0 || (m === 0 && hoy.getDate() < nac.getDate())) edad--;
+    let edad = hoy.getFullYear() - anio;
+    const difMes = hoy.getMonth() + 1 - mes;
+    if (difMes < 0 || (difMes === 0 && hoy.getDate() < dia)) edad--;
     return edad;
   };
 
@@ -116,29 +67,29 @@ export const AuthProvider = ({ children }) => {
   };
 
   const tieneCodigo = (usuario) => {
-    return !!(usuario && (usuario.codigoReferencia || "").toUpperCase() === "FELICES50");
+    return !!(usuario && (usuario.codigoReferencia || '').toUpperCase() === 'FELICES50');
   };
 
   const esDuoc = (usuario) => {
-    return !!(usuario && usuario.correo && usuario.correo.toLowerCase().endsWith("@duocuc.cl"));
+    return !!(usuario && usuario.correo && usuario.correo.toLowerCase().endsWith('@duocuc.cl'));
   };
 
   const esCumpleaniosHoy = (usuario) => {
     if (!usuario || !usuario.fechaNacimiento) return false;
+    const [, mes, dia] = String(usuario.fechaNacimiento).split('-').map(Number);
     const hoy = new Date();
-    const nac = new Date(usuario.fechaNacimiento);
-    return hoy.getMonth() === nac.getMonth() && hoy.getDate() === nac.getDate();
+    return hoy.getMonth() + 1 === mes && hoy.getDate() === dia;
   };
 
   const obtenerDescuento = (usuario) => {
-    if (!usuario) return { porcentaje: 0, descripcion: "" };
+    if (!usuario) return { porcentaje: 0, descripcion: '' };
     if (esMayorDe50(usuario)) {
-      return { porcentaje: 50, descripcion: "Descuento 50% (mayor de 50 años)" };
+      return { porcentaje: 50, descripcion: 'Descuento 50% (mayor de 50 años)' };
     }
     if (tieneCodigo(usuario)) {
-      return { porcentaje: 10, descripcion: "Descuento 10% (código FELICES50)" };
+      return { porcentaje: 10, descripcion: 'Descuento 10% (código FELICES50)' };
     }
-    return { porcentaje: 0, descripcion: "" };
+    return { porcentaje: 0, descripcion: '' };
   };
 
   const tieneTortaGratis = (usuario) => {
@@ -148,25 +99,16 @@ export const AuthProvider = ({ children }) => {
   return (
     <AuthContext.Provider
       value={{
-        usuarios,
         sesion,
-        compras,
-        productosLista,
         iniciarSesion,
         cerrarSesion,
-        guardarUsuario,
-        actualizarUsuario,
-        guardarCompra,
-        actualizarCompra,
-        guardarProducto,
-        actualizarProducto,
         calcularEdad,
         esMayorDe50,
         tieneCodigo,
         esDuoc,
         esCumpleaniosHoy,
         obtenerDescuento,
-        tieneTortaGratis
+        tieneTortaGratis,
       }}
     >
       {children}
